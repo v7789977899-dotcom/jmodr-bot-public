@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   run-bot:
-    # ðŸŽ­ FLEET: slot 1 = MASTER (owns the database), slots 2-5 = SLAVES
+    # 🎭 FLEET: slot 1 = MASTER (owns the database), slots 2-5 = SLAVES
     # (slaves work on a RAM-only copy synced from the master - zero data effect)
     strategy:
       fail-fast: false
@@ -40,10 +40,10 @@ jobs:
 
       - name: Fleet role
         run: |
-          echo "ðŸ¤– Slot $BOT_SLOT = $BOT_ROLE"
+          echo "🤖 Slot $BOT_SLOT = $BOT_ROLE"
           echo "   master(1) = database owner | slaves(2-5) = RAM-only order bots"
-          [ "$BOT_ROLE" = "master" ] && [ ${#BOT_TOKEN} -lt 20 ] && echo "âš ï¸ BOT_TOKEN secret looks empty for slot 1!" || true
-          [ "$BOT_ROLE" = "slave" ] && [ ${#BOT_TOKEN} -lt 20 ] && echo "âš ï¸ BOT_TOKEN${BOT_SLOT} secret missing/short - this slave cannot start!" || true
+          [ "$BOT_ROLE" = "master" ] && [ ${#BOT_TOKEN} -lt 20 ] && echo "⚠️ BOT_TOKEN secret looks empty for slot 1!" || true
+          [ "$BOT_ROLE" = "slave" ] && [ ${#BOT_TOKEN} -lt 20 ] && echo "⚠️ BOT_TOKEN${BOT_SLOT} secret missing/short - this slave cannot start!" || true
 
       - name: Python
         uses: actions/setup-python@v5
@@ -76,34 +76,34 @@ jobs:
         env:
           DB_RECOVERED_B64: ${{ secrets.DB_RECOVERED_B64 }}
         run: |
-          if [ -z "$STATE_KEY" ]; then echo "âŒ STATE_KEY secret missing!"; exit 1; fi
-          # ðŸ”’ PERSONAL DATA: plaintext NEVER in git. Encrypted copy: personal/offline_db.enc
-          # ðŸ“¥ ONE-TIME RECOVERY (master only): import recovered DB ONLY when current copy has no real data
+          if [ -z "$STATE_KEY" ]; then echo "❌ STATE_KEY secret missing!"; exit 1; fi
+          # 🔒 PERSONAL DATA: plaintext NEVER in git. Encrypted copy: personal/offline_db.enc
+          # 📥 ONE-TIME RECOVERY (master only): import recovered DB ONLY when current copy has no real data
           if [ "$BOT_ROLE" = "master" ] && [ -n "$DB_RECOVERED_B64" ]; then
             if openssl enc -d -aes-256-cbc -pbkdf2 -pass env:STATE_KEY -in personal/offline_db.enc -out /tmp/_dbcheck.json 2>/dev/null \
                && python -c "import json,sys;d=json.load(open('/tmp/_dbcheck.json'));ok=any((v.get('addresses') or v.get('cart')) for v in d.values() if isinstance(v,dict));sys.exit(0 if ok else 1)" 2>/dev/null; then
-              echo "âœ… current personal copy already has data - keeping it"
+              echo "✅ current personal copy already has data - keeping it"
             else
               echo "$DB_RECOVERED_B64" | base64 -d > /tmp/db_recovered.json
-              python -c "import json;print('ðŸ“¥ recovered DB entries:', len(json.load(open('/tmp/db_recovered.json'))))"
+              python -c "import json;print('📥 recovered DB entries:', len(json.load(open('/tmp/db_recovered.json'))))"
               mkdir -p personal
               openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:STATE_KEY \
                 -in /tmp/db_recovered.json -out personal/offline_db.enc \
-                && echo "âœ… recovered DB imported into personal/ (one-time, encrypted with repo key)"
+                && echo "✅ recovered DB imported into personal/ (one-time, encrypted with repo key)"
             fi
           fi
           cp -f personal/offline_db.enc /tmp/offline_db.repo.enc 2>/dev/null || true
           if [ -f backup/sessions.enc ]; then
-            echo "ðŸ“¥ Restoring sessions from repo backup folder (authoritative)..."
+            echo "📥 Restoring sessions from repo backup folder (authoritative)..."
             cp -f backup/sessions.enc state.enc
           elif [ -f state.enc ]; then
-            echo "ðŸ“¥ Repo backup missing - using cache fallback..."
+            echo "📥 Repo backup missing - using cache fallback..."
           fi
           if [ -f state.enc ]; then
             openssl enc -d -aes-256-cbc -pbkdf2 -pass env:STATE_KEY -in state.enc | tar xzf -
-            echo "ðŸ”“ State restored: $(ls sessions 2>/dev/null | wc -l) session(s)"
+            echo "🔓 State restored: $(ls sessions 2>/dev/null | wc -l) session(s)"
           else
-            echo "ðŸ†• First run - login via Telegram (/start -> New Login)"
+            echo "🆕 First run - login via Telegram (/start -> New Login)"
           fi
           # Keep fresh saves from the last run ONLY if they contain real data,
           # otherwise decrypt the ENCRYPTED personal copy from the repo (personal/).
@@ -112,16 +112,16 @@ jobs:
           # restarts mid-run + cancelled runs whose state copy is stale).
           if [ -f /tmp/offline_db.repo.enc ] && openssl enc -d -aes-256-cbc -pbkdf2 -pass env:STATE_KEY -in /tmp/offline_db.repo.enc -out /tmp/offline_db.repo.json 2>/dev/null; then
             if python -c "import json,sys;d=json.load(open('/tmp/offline_db.repo.json'));ok=any((v.get('addresses') or v.get('cart') or v.get('_bot_state')) for v in d.values() if isinstance(v,dict));sys.exit(0 if ok else 1)" 2>/dev/null; then
-              echo "ðŸ”„ watcher repo copy is freshest -> restoring it"
+              echo "🔄 watcher repo copy is freshest -> restoring it"
               cp -f /tmp/offline_db.repo.json offline_database.json
             fi
           fi
           if python -c "import json,sys;d=json.load(open('offline_database.json'));ok=any((v.get('addresses') or v.get('cart') or v.get('_bot_state')) for v in d.values() if isinstance(v,dict));sys.exit(0 if ok else 1)" 2>/dev/null; then
-            echo "âœ… offline_database.json has address/cart/bot-state data"
+            echo "✅ offline_database.json has address/cart/bot-state data"
           else
-            echo "ðŸ†• offline_database.json empty - no saved data"
+            echo "🆕 offline_database.json empty - no saved data"
           fi
-          echo "ðŸ“¦ offline_database.json entries: $(python -c "import json;d=json.load(open('offline_database.json'));print(len(d))" 2>/dev/null || echo 0)"
+          echo "📦 offline_database.json entries: $(python -c "import json;d=json.load(open('offline_database.json'));print(len(d))" 2>/dev/null || echo 0)"
 
       - name: Create .env from secret
         run: |
@@ -130,13 +130,13 @@ jobs:
           echo "OWNER_KEY=$OWNER_KEY" >> .env # deployment signature (anti-theft lock)
           echo "BOT_ROLE=$BOT_ROLE" >> .env   # master (slot 1) | slave (slots 2-5)
           echo "BOT_SLOT=$BOT_SLOT" >> .env
-          echo "ðŸ¤– .env written for slot $BOT_SLOT ($BOT_ROLE) - token masked"
+          echo "🤖 .env written for slot $BOT_SLOT ($BOT_ROLE) - token masked"
 
       - name: Decrypt bot code (public repo stores ONLY encrypted source)
         run: |
-          if [ -z "$CODE_KEY" ]; then echo "âŒ CODE_KEY secret missing!"; exit 1; fi
+          if [ -z "$CODE_KEY" ]; then echo "❌ CODE_KEY secret missing!"; exit 1; fi
           python botcrypt.py decrypt bot.enc jm1.8.0_3.py
-          echo "ðŸ”“ Bot source decrypted in runner memory only"
+          echo "🔓 Bot source decrypted in runner memory only"
 
       - name: Start DB auto-save watcher (repo file = permanent storage)  [MASTER ONLY]
         if: matrix.slot == 1
@@ -145,7 +145,7 @@ jobs:
           #!/bin/bash
           # Saves EVERY offline_database.json change as ENCRYPTED personal/offline_db.enc
           # (plaintext NEVER enters git - hash-based change detection).
-          # ðŸŽ­ Also BROADCASTS NEW JioMart logins (encrypted) so SLAVE bots (slots 2-5)
+          # 🎭 Also BROADCASTS NEW JioMart logins (encrypted) so SLAVE bots (slots 2-5)
           #    pick them up within minutes: new login on master -> whole fleet can order.
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -155,7 +155,7 @@ jobs:
           sleep 60   # let the bot finish restore/startup first
           while true; do
             sleep 45
-            # â”€â”€ ðŸŽ­ SESSION BROADCAST: only NEW login files (small + fast) â”€â”€
+            # ── 🎭 SESSION BROADCAST: only NEW login files (small + fast) ──
             LIST_NOW=$(cd sessions 2>/dev/null && ls -1 *.json 2>/dev/null | sort)
             if [ -n "$LIST_NOW" ] && [ "$LIST_NOW" != "$LAST_LIST" ]; then
               NEWF=$(comm -13 <(echo "$LAST_LIST") <(echo "$LIST_NOW") 2>/dev/null | sed 's|^|sessions/|' | tr '\n' ' ')
@@ -167,12 +167,12 @@ jobs:
                 git pull --rebase --autostash origin main >/dev/null 2>&1 || true
                 git rebase --abort >/dev/null 2>&1 || true
                 if git push origin main >/dev/null 2>&1; then
-                  echo "$(date -u '+%H:%M:%S') ðŸ“¡ NEW LOGIN broadcast to all slaves (encrypted)"
+                  echo "$(date -u '+%H:%M:%S') 📡 NEW LOGIN broadcast to all slaves (encrypted)"
                 fi
               fi
               LAST_LIST="$LIST_NOW"
             fi
-            # â”€â”€ ðŸ’¾ OFFLINE DB AUTOSAVE â”€â”€
+            # ── 💾 OFFLINE DB AUTOSAVE ──
             [ -f offline_database.json ] || continue
             H=$(md5sum offline_database.json | cut -d' ' -f1)
             [ "$H" = "$LAST_HASH" ] && continue
@@ -184,13 +184,13 @@ jobs:
             git rebase --abort >/dev/null 2>&1 || true
             if git push origin main >/dev/null 2>&1; then
               LAST_HASH="$H"
-              echo "$(date -u '+%H:%M:%S') ðŸ”’ personal/offline_db.enc (encrypted) saved to repo"
+              echo "$(date -u '+%H:%M:%S') 🔒 personal/offline_db.enc (encrypted) saved to repo"
             fi
           done
           EOF
           chmod +x db_autosave.sh
           nohup bash db_autosave.sh > db_autosave.log 2>&1 &
-          echo "ðŸš€ DB auto-save watcher started (saves add/edit/delete within ~45s)"
+          echo "🚀 DB auto-save watcher started (saves add/edit/delete within ~45s)"
 
       - name: Run Bot (long polling)
         env:
@@ -205,7 +205,7 @@ jobs:
           touch offline_database.json   # keep file in backup even if bot never created it
           ( tar czf - sessions bot_database.json offline_database.json 2>/dev/null || true ) | \
             openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:STATE_KEY -out state.enc
-          echo "ðŸ”’ State encrypted ($(stat -c%s state.enc 2>/dev/null || echo 0) bytes)"
+          echo "🔒 State encrypted ($(stat -c%s state.enc 2>/dev/null || echo 0) bytes)"
 
       - name: Save encrypted state  [MASTER ONLY]
         if: always() && matrix.slot == 1
@@ -231,7 +231,7 @@ jobs:
             else
               git commit -m "session backup $(date -u '+%Y-%m-%d %H:%M UTC')"
               git push
-              echo "âœ… Sessions backup committed to backup/sessions.enc"
+              echo "✅ Sessions backup committed to backup/sessions.enc"
             fi
           else
             echo "No state to backup"
@@ -247,9 +247,8 @@ jobs:
               git pull --rebase --autostash origin main >/dev/null 2>&1 || true
               git rebase --abort >/dev/null 2>&1 || true
               git push
-              echo "âœ… personal/offline_db.enc (encrypted) committed to repo"
+              echo "✅ personal/offline_db.enc (encrypted) committed to repo"
             else
               echo "No offline_database change since last backup"
             fi
           fi
-
