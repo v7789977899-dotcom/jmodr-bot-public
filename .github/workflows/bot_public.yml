@@ -1,4 +1,4 @@
-﻿name: JioMart Bot Fleet (Public 24x7)
+name: JioMart Bot Fleet (Public 24x7)
 
 on:
   workflow_dispatch:        # manual start (collaborators only)
